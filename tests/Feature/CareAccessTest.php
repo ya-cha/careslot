@@ -154,6 +154,7 @@ it('queues hashed parent links for every contact and creates final mail only onc
 });
 
 it('sends queued notifications idempotently', function () {
+    $this->travelTo('2026-10-26 08:00:00');
     Notification::fake();
     [$year, $children, $allocation] = careScenario(['never']);
     ParentContact::factory()->for($children[0]->family)->create();
@@ -170,6 +171,7 @@ it('sends queued notifications idempotently', function () {
 });
 
 it('records failed email attempts without rolling back confirmed allocations', function () {
+    $this->travelTo('2026-10-26 08:00:00');
     [$year, $children, $allocation] = careScenario(['always']);
     ParentContact::factory()->for($children[0]->family)->create();
     $service = app(EmergencyAllocationService::class);

@@ -10,6 +10,7 @@ use App\Services\CareCommunicationService;
 use App\Services\EmergencyAllocationService;
 
 it('stores independent optional time boundaries and displays them for admins parents and emails', function (?string $start, ?string $end, string $label) {
+    $this->travelTo('2026-10-26 08:00:00');
     [$year, $children] = careScenario(['always']);
     $child = $children[0];
     RegularCareAssignment::factory()->for($child)->create(['weekday' => 2, 'pattern' => 'always']);

@@ -76,6 +76,7 @@ it('archives plain text as escaped HTML', function () {
 });
 
 it('archives queued care mail once when the delivery job runs again', function () {
+    $this->travelTo('2026-10-26 08:00:00');
     [$year, $children, $allocation] = careScenario(['never']);
     $contact = ParentContact::factory()->for($children[0]->family)->create(['email' => 'queued-parent@example.com']);
     app(CareCommunicationService::class)->requestResponses($allocation);

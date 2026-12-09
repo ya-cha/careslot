@@ -8,6 +8,10 @@ use App\Models\PersonalAccessToken;
 use App\Models\User;
 use App\Services\CareCommunicationService;
 
+beforeEach(function () {
+    $this->travelTo('2026-10-26 08:00:00');
+});
+
 it('copies an existing link from encrypted delivery data without creating or logging a token', function () {
     [$year, $children, $allocation] = careScenario(['never']);
     ParentContact::factory()->for($children[0]->family)->create();

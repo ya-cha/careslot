@@ -160,6 +160,7 @@ class CareAdminController extends Controller
     public function updateContact(Request $request, ParentContact $contact): RedirectResponse
     {
         $this->access->authorize($contact->family->group_id);
+        /** @var array{name: string, email: string} $data */
         $data = $request->validate(['name' => ['required', 'string', 'max:150'], 'email' => ['required', 'email', 'max:255', Rule::unique('parent_contacts')->where('family_id', $contact->family_id)->ignore($contact->id)]]);
         DB::transaction(function () use ($contact, $data): void {
             $this->saveContact($contact, $data);

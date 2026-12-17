@@ -95,6 +95,23 @@ npm run build
 
 Business rule tests cover all five weekdays, ISO week parity including year boundaries, day-based entitlements, missing responses, all allocation phases, waiting-list stability, snapshots, newly added children, children who have left, new allocation rounds, and idempotent confirmation. HTTP/Livewire tests cover sign-in, roles, attempts to access unauthorized child IDs, token expiry and revocation, deadlines, forms, delivery, and failed attempts. Tests use an isolated SQLite in-memory database. Actual concurrent confirmations and locking behavior must also be tested on the target PostgreSQL/MySQL system.
 
+## Dependency maintenance and security
+
+Dependabot already checks Composer, npm and GitHub Actions weekly. Minor and patch updates for Composer and npm are grouped; major updates remain separate for review. Keep both lockfiles committed.
+
+The `tests` GitHub Actions workflow runs the existing application checks on pull requests and pushes to main. Its separate `security-audit` job checks the committed dependency graph (including development dependencies) without installing application packages or running their lifecycle scripts. It also runs weekly on Monday at 05:23 UTC and can be triggered manually from Actions. Both audits are attempted even if the Composer audit fails. Findings or audit-service failures fail the job rather than silently passing.
+
+Run the same checks locally from the repository root:
+
+```sh
+composer audit --locked --no-interaction
+npm audit --audit-level=low
+```
+
+Review open Dependabot pull requests and repository security alerts at least weekly. Verify the application CI and security audit results, review release notes and lockfile changes, and merge only after review. Prioritize security fixes; if an audit fails, inspect the advisory or service error and update the affected dependency or document an explicit, time-limited exception after assessing risk. Avoid blind `npm audit fix --force` or unrestricted dependency updates.
+
+Auto-merge is not enabled. Before considering it, configure and verify a branch protection rule or ruleset for main requiring the existing `ci` and `security-audit` checks, appropriate review approval and up-to-date branches. Restrict any future automation to explicitly approved low-risk updates; major updates and security exceptions require manual review. Confirm that Dependabot alerts and security updates are enabled in repository settings, independently of the version-update configuration. No workflow in this change grants write permissions or merges pull requests.
+
 ## Optional demo data
 
 For local use only, with fictional contacts: `php artisan db:seed --class=DemoSeeder --no-interaction`. This creates a demo year, six children with five weekday rules each, a waiting list, an open allocation round with sample responses, and a non-binding allocation proposal for another day. The rules include even/odd weeks and day-based entitlements without individual care hours. The proposal demonstrates both allocation phases. No emails are sent and no administrator accounts are created. Running the seeder again does not duplicate the demo year; it refuses to run in production mode.

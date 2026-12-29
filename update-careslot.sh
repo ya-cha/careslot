@@ -82,14 +82,14 @@ tar -czf "/var/backups/careslot/$stamp/storage.tar.gz" -C "$app/shared" storage
 as_app "$php" artisan migrate --force --no-interaction
 as_app "$php" artisan optimize --no-interaction
 as_app "$php" artisan queue:restart --no-interaction
-printf '%s\n' "$commit" > "$release/.deployed-commit"
-chown careslot:careslot "$release/.deployed-commit"
 ln -s "$release" "$app/current.next"
 mv -Tf "$app/current.next" "$app/current"
 systemctl start php85-php-fpm
 as_app "$php" artisan up --no-interaction
 systemctl start careslot-queue.service careslot-scheduler.timer
 curl --fail --silent --show-error --retry 3 --retry-delay 2 --resolve "$domain:443:127.0.0.1" "https://$domain/up" > /dev/null
+printf '%s\n' "$commit" > "$release/.deployed-commit"
+chown careslot:careslot "$release/.deployed-commit"
 maintenance_started=0
 echo "Deployment erfolgreich: $commit"
 echo "Sicherung: /var/backups/careslot/$stamp"

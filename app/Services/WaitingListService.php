@@ -8,6 +8,7 @@ use App\Models\GroupYear;
 use App\Models\KitaYear;
 use App\Models\User;
 use App\Models\WaitingListEntry;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -24,6 +25,7 @@ class WaitingListService
     {
         DB::transaction(function () use ($year, $group): void {
             $year = KitaYear::whereKey($year->id)->lockForUpdate()->firstOrFail();
+            $year->ensureActive();
             $list = $this->groupYear($year, $group->id);
             if ($list->waiting_list_initialized_at) {
                 throw ValidationException::withMessages(['waiting_list' => 'Die Grundliste dieser Gruppe wurde bereits erstellt.']);
@@ -41,6 +43,7 @@ class WaitingListService
     {
         DB::transaction(function () use ($child): void {
             $year = KitaYear::whereKey($child->kita_year_id)->lockForUpdate()->firstOrFail();
+            $year->ensureActive();
             $list = $this->groupYear($year, $child->group_id);
             if (! $list->waiting_list_initialized_at || ! $child->active || $child->waitingListEntry()->exists()) {
                 return;
@@ -57,6 +60,7 @@ class WaitingListService
 
         DB::transaction(function () use ($entry, $position): void {
             $year = KitaYear::whereKey($entry->kita_year_id)->lockForUpdate()->firstOrFail();
+            $year->ensureActive();
             $list = GroupYear::where('kita_year_id', $year->id)->where('group_id', $entry->group_id)->firstOrFail();
             if (! $list->waiting_list_initialized_at) {
                 throw ValidationException::withMessages(['position' => 'Zuerst die Grundliste dieser Gruppe erstellen.']);
@@ -73,15 +77,29 @@ class WaitingListService
             if ($before === $after) {
                 return;
             }
-            $offset = (int) $entries->max('position') + $entries->count() + 1;
-            foreach ($entries as $item) {
-                $item->update(['position' => $item->position + $offset]);
-            }
-            foreach ($order as $index => $childId) {
-                $entries->firstWhere('child_id', $childId)->update(['position' => $index + 1]);
-            }
-            $list->increment('revision');
+            $this->applyOrder($list, $entries, $order);
             $this->audit->record('waiting_list.reordered', $list, ['before' => $before, 'after' => $after]);
         });
+    }
+
+    /**
+     * @param  Collection<int,WaitingListEntry>  $entries
+     * @param  array<int,int>  $order
+     */
+    public function applyOrder(GroupYear $list, Collection $entries, array $order): void
+    {
+        $byChild = $entries->keyBy('child_id');
+        if (count($order) !== $entries->count() || count(array_unique($order)) !== count($order)
+            || array_diff($order, $byChild->keys()->all())) {
+            throw ValidationException::withMessages(['position' => 'Die Warteliste hat sich geändert. Bitte neu laden.']);
+        }
+        $offset = (int) $entries->max('position') + $entries->count() + 1;
+        foreach ($entries as $entry) {
+            $entry->update(['position' => $entry->position + $offset]);
+        }
+        foreach ($order as $index => $childId) {
+            $byChild[$childId]->update(['position' => $index + 1]);
+        }
+        $list->increment('revision');
     }
 }

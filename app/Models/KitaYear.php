@@ -9,6 +9,7 @@ use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Validation\ValidationException;
 
 /**
  * @property Collection<int, Child> $children
@@ -29,6 +30,13 @@ class KitaYear extends Model
     protected function casts(): array
     {
         return ['starts_on' => 'immutable_date', 'ends_on' => 'immutable_date', 'waiting_list_initialized_at' => 'immutable_datetime', 'revision' => 'integer'];
+    }
+
+    public function ensureActive(): void
+    {
+        if ($this->status !== 'active') {
+            throw ValidationException::withMessages(['kita_year_id' => 'Dieses Kita-Jahr ist archiviert und schreibgeschützt.']);
+        }
     }
 
     /** @return HasMany<Child, $this> */

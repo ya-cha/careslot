@@ -5,6 +5,8 @@ namespace App\Models;
 use Carbon\CarbonImmutable;
 use Database\Factories\EmergencyResponseFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -30,6 +32,40 @@ class EmergencyResponse extends Model
     protected function casts(): array
     {
         return ['claim_snapshot' => 'array', 'regular_needed' => 'boolean', 'waiting_needed' => 'boolean', 'responded_at' => 'immutable_datetime'];
+    }
+
+    /** @param Builder<EmergencyResponse> $query */
+    #[Scope]
+    protected function participating(Builder $query): void
+    {
+        $query->whereHas('child', fn ($children) => $children->where('active', true)
+            ->whereExists(fn ($days) => $days->selectRaw('1')->from('emergency_days')
+                ->join('emergency_allocations as rounds', 'rounds.emergency_day_id', '=', 'emergency_days.id')
+                ->whereColumn('rounds.id', 'emergency_responses.emergency_allocation_id')
+                ->whereColumn('emergency_days.group_id', 'children.group_id')));
+    }
+
+    public function claimStatus(): ClaimStatus
+    {
+        return ClaimStatus::from($this->claim_snapshot['status']);
+    }
+
+    public function regularDemandLabel(): string
+    {
+        if (! $this->claimStatus()->regular()) {
+            return 'Nicht zutreffend';
+        }
+
+        return match ($this->regular_needed) {
+            true => 'Benötigt',
+            false => 'Freigegeben',
+            null => 'Standardanspruch',
+        };
+    }
+
+    public function participates(EmergencyAllocation $allocation): bool
+    {
+        return $this->child->active && $this->child->group_id === $allocation->emergencyDay->group_id;
     }
 
     /** @return BelongsTo<EmergencyAllocation, $this> */

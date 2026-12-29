@@ -145,15 +145,16 @@ new class extends Component {
     </x-card>
     <x-card bordered shadowless paddingless>
         <x-slot:header>
-            <div><h2>Aktuelle Reihenfolge</h2><p class="muted">Ziehen Sie ein Kind am Griff auf die gewünschte Position. Die Reihenfolge wird sofort gespeichert. Zum Eingeben einer Position klicken Sie auf den Griff. Bestätigte Nachrückplätze verschieben ein Kind automatisch ans Listenende.</p></div>
+            <div><h2>Aktuelle Reihenfolge</h2><p class="muted">@if($year?->status === 'archived')Archiviert – schreibgeschützt.@else Ziehen Sie ein Kind am Griff auf die gewünschte Position. Die Reihenfolge wird sofort gespeichert. Zum Eingeben einer Position klicken Sie auf den Griff. Bestätigte Nachrückplätze verschieben ein Kind automatisch ans Listenende. @endif</p></div>
             <x-badge color="indigo" light>{{ $entries->count() }} aktive Einträge</x-badge>
         </x-slot:header>
         <div role="status" wire:loading class="px-6 pt-4 text-sm text-indigo-600">Liste wird geladen …</div>
+        @error('kita_year_id')<p role="alert">{{ $message }}</p>@enderror
         @error('position')
             <p role="alert" class="px-6 pt-4 text-sm text-red-600">{{ $message }}</p>
         @enderror
-        <div class="overflow-x-auto" wire:loading.class="pointer-events-none opacity-50" wire:loading.attr="inert">
-            <table class="data-table">
+        <div class="overflow-x-auto waiting-container" wire:loading.class="pointer-events-none opacity-50" wire:loading.attr="inert">
+            <table class="data-table waiting-table">
                 <thead>
                     <tr>
                         <th scope="col"><span class="sr-only">Reihenfolge ändern</span></th>
@@ -163,24 +164,26 @@ new class extends Component {
                         <th scope="col"><span class="sr-only">Aktionen</span></th>
                     </tr>
                 </thead>
-                <tbody wire:sort="sortEntry" wire:key="waiting-list-{{ $groupId }}-{{ $yearId }}-{{ md5($search) }}">
+                <tbody @if($year?->status === 'active') wire:sort="sortEntry" @endif wire:key="waiting-list-{{ $groupId }}-{{ $yearId }}-{{ md5($search) }}">
                     @forelse($entries as $entry)
                         <tr wire:sort:item="{{ $entry->id }}" wire:key="waiting-entry-{{ $entry->id }}">
                             <td class="w-12">
+                                @if($year?->status === 'active')
                                 <button type="button" wire:sort:handle wire:click="editPosition({{ $entry->id }})" wire:loading.attr="disabled"
                                     class="inline-flex size-9 touch-none cursor-grab items-center justify-center rounded-lg text-gray-400 hover:bg-indigo-50 hover:text-indigo-700 active:cursor-grabbing"
                                     aria-label="Position für {{ $entry->child->first_name }} {{ $entry->child->last_name }} ändern" title="Ziehen zum Verschieben, klicken zur Positionseingabe">
                                     <x-icon icon="bars-3" class="size-5" />
                                 </button>
+                                @endif
                             </td>
-                            <td><span class="position">{{ $entry->position }}</span></td>
+                            <td><span class="sr-only">Position </span><span class="position">{{ $entry->position }}</span></td>
                             <td><span class="font-semibold">{{ $entry->child->first_name }} {{ $entry->child->last_name }}</span></td>
                             <td><x-badge color="indigo" light text="Aktiv" /></td>
-                            <td wire:sort:ignore>
+                            <td wire:sort:ignore class="waiting-actions">
                                 @if($editingEntryId === $entry->id)
-                                    <form wire:submit="savePosition" wire:key="position-editor-{{ $entry->id }}" class="min-w-48 space-y-3">
+                                    <form wire:submit="savePosition" wire:key="position-editor-{{ $entry->id }}" class="space-y-3 sm:min-w-48">
                                         <x-input label="Neue Position" aria-label="Neue Position für {{ $entry->child->first_name }} {{ $entry->child->last_name }}" type="number" min="1" :max="$totalEntries" wire:model="position" required />
-                                        <div class="flex gap-2">
+                                        <div class="flex flex-wrap gap-2">
                                             <x-button submit sm text="Speichern" wire:loading.attr="disabled" />
                                             <x-button color="gray" flat sm text="Abbrechen" wire:click="cancelEdit" />
                                         </div>

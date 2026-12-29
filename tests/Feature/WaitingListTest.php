@@ -10,7 +10,7 @@ use App\Services\EmergencyAllocationService;
 use App\Services\WaitingListService;
 use Livewire\Livewire;
 
-it('lets group administrators reorder their list regardless of the procedure or year status', function (string $status, bool $drag) {
+it('lets group administrators reorder their list during any procedure and locks archived lists', function (string $status, bool $drag) {
     [$year, $children, $allocation] = careScenario(['never', 'never', 'never']);
     $admin = User::factory()->administrator()->for($children[0]->group, 'group')->create();
     $service = app(EmergencyAllocationService::class);
@@ -35,6 +35,14 @@ it('lets group administrators reorder their list regardless of the procedure or 
     } else {
         $component->call('editPosition', $entry->id)->assertSet('position', '1')
             ->set('position', '3')->call('savePosition');
+    }
+    if ($status === 'archived') {
+        $component->assertHasErrors('kita_year_id')->assertDontSee('wire:sort="sortEntry"', false);
+        expect($entry->fresh()->position)->toBe(1);
+        expect($list->fresh()->revision)->toBe($revision);
+        $this->assertDatabaseMissing('audit_logs', ['event' => 'waiting_list.reordered']);
+
+        return;
     }
     $component->assertHasNoErrors()->assertSet('editingEntryId', null)->assertSee('Reihenfolge gespeichert.');
 

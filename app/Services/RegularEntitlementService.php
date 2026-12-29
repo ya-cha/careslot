@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Models\Child;
+use App\Models\ClaimStatus;
 use App\Models\EmergencyDay;
 
 class RegularEntitlementService
@@ -13,7 +14,7 @@ class RegularEntitlementService
         $rules = $child->assignments->filter(fn ($rule) => $rule->weekday === $day->date->isoWeekday()
             && $rule->valid_from->lte($day->date)
             && ($rule->valid_until === null || $rule->valid_until->gte($day->date)));
-        $snapshot = ['status' => 'ambiguous', 'rules' => $rules->values()->toArray(), 'explanation' => 'Anspruchsregeln fehlen oder sind widersprüchlich.'];
+        $snapshot = ['status' => ClaimStatus::Ambiguous->value, 'rules' => $rules->values()->toArray(), 'explanation' => 'Anspruchsregeln fehlen oder sind widersprüchlich.'];
         if ($rules->count() !== 1) {
             return $snapshot;
         }
@@ -27,6 +28,6 @@ class RegularEntitlementService
             return $snapshot;
         }
 
-        return array_replace($snapshot, ['status' => $eligible ? 'full' : 'none', 'explanation' => $eligible ? 'Regulärer Anspruch.' : 'Kein regulärer Anspruch.']);
+        return array_replace($snapshot, ['status' => $eligible ? ClaimStatus::Full->value : ClaimStatus::None->value, 'explanation' => $eligible ? 'Regulärer Anspruch.' : 'Kein regulärer Anspruch.']);
     }
 }

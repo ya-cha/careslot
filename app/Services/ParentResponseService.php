@@ -2,6 +2,8 @@
 
 namespace App\Services;
 
+use App\Models\AllocationStatus;
+use App\Models\ClaimStatus;
 use App\Models\EmergencyAllocation;
 use App\Models\EmergencyResponse;
 use App\Models\PersonalAccessToken;
@@ -16,7 +18,7 @@ class ParentResponseService
     public function access(string $plainToken): PersonalAccessToken
     {
         abort_unless(strlen($plainToken) === 64 && ctype_xdigit($plainToken), 404);
-        $token = PersonalAccessToken::where('token_hash', hash('sha256', $plainToken))->with('response.allocation.emergencyDay', 'response.child')->firstOrFail();
+        $token = PersonalAccessToken::where('token_hash', hash('sha256', $plainToken))->with('response.allocation.emergencyDay.kitaYear', 'response.child')->firstOrFail();
         abort_if($token->revoked_at || ($token->expires_at && $token->expires_at->lte(now())), 404);
 
         return $token;
@@ -44,11 +46,16 @@ class ParentResponseService
             abort_unless($administrator->managesGroup($response->allocation->emergencyDay->group_id), 404);
             $allocation = $this->allocations->locked($response->allocation);
             $response->refresh();
-            if (! in_array($allocation->status, ['responses', 'closed', 'proposed'], true)) {
+            if (! in_array($allocation->status, [AllocationStatus::Responses->value, AllocationStatus::Closed->value, AllocationStatus::Proposed->value], true)) {
                 throw ValidationException::withMessages(['response' => 'Die Vergabe ist bereits bestätigt. Änderungen erfordern ein neues Verfahren.']);
             }
 
-            return $this->persist($response, $allocation, $data, 'response.admin_saved', ['source' => 'administrator', 'administrator_id' => $administrator->id, 'allocation_status_before' => $allocation->status, 'after_response_deadline' => $allocation->response_deadline !== null && $allocation->response_deadline->lte(now())], invalidateProposal: $allocation->status === 'proposed');
+            return $this->persist($response, $allocation, $data, 'response.admin_saved', [
+                'source' => 'administrator',
+                'administrator_id' => $administrator->id,
+                'allocation_status_before' => $allocation->status,
+                'after_response_deadline' => $allocation->response_deadline !== null && $allocation->response_deadline->lte(now()),
+            ], invalidateProposal: $allocation->status === AllocationStatus::Proposed->value);
         });
     }
 
@@ -58,16 +65,20 @@ class ParentResponseService
      */
     private function persist(EmergencyResponse $response, EmergencyAllocation $allocation, array $data, string $event, array $context, bool $invalidateProposal = false): EmergencyResponse
     {
-        abort_unless($response->child->active && $response->child->group_id === $allocation->emergencyDay->group_id, 404);
-        $regular = $response->claim_snapshot['status'] === 'full';
-        if ($response->claim_snapshot['status'] === 'ambiguous') {
+        abort_unless($response->participates($allocation), 404);
+        $regular = $response->claimStatus()->regular();
+        if ($response->claim_snapshot['status'] === ClaimStatus::Ambiguous->value) {
             throw ValidationException::withMessages(['response' => 'Die Anspruchsregeln müssen zuerst durch den Gruppenadmin geprüft werden.']);
         }
         if ($regular && (! array_key_exists('regular_needed', $data) || $data['regular_needed'] === null)) {
             throw ValidationException::withMessages(['regular_needed' => 'Bitte den Bedarf am regulären Platz angeben.']);
         }
         $before = $response->only(['regular_needed', 'waiting_needed', 'responded_at']);
-        $response->update(['regular_needed' => $regular ? $data['regular_needed'] : null, 'waiting_needed' => ! $regular && ($data['waiting_needed'] ?? false), 'responded_at' => now()]);
+        $response->update([
+            'regular_needed' => $regular ? $data['regular_needed'] : null,
+            'waiting_needed' => ! $regular && ($data['waiting_needed'] ?? false),
+            'responded_at' => now(),
+        ]);
         $after = $response->only(['regular_needed', 'waiting_needed', 'responded_at']);
         $changed = $before['responded_at'] === null || $before['regular_needed'] !== $after['regular_needed'] || $before['waiting_needed'] !== $after['waiting_needed'];
         $proposalInvalidated = $invalidateProposal && $changed;

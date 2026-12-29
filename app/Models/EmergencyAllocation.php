@@ -42,19 +42,30 @@ class EmergencyAllocation extends Model
     #[Scope]
     protected function acceptingResponses(Builder $query): void
     {
-        $query->where('status', 'responses')
+        $query->where('status', AllocationStatus::Responses->value)
+            ->whereHas('emergencyDay.kitaYear', fn ($year) => $year->where('status', 'active'))
             ->where(fn (Builder $deadline) => $deadline->whereNull('response_deadline')
                 ->orWhere('response_deadline', '>', now()));
     }
 
+    public function state(): AllocationStatus
+    {
+        return AllocationStatus::from($this->status);
+    }
+
     public function responsesExpired(): bool
     {
-        return $this->status === 'responses' && $this->response_deadline !== null && $this->response_deadline->lte(now());
+        return $this->state() === AllocationStatus::Responses && $this->response_deadline !== null && $this->response_deadline->lte(now());
     }
 
     public function acceptsResponses(): bool
     {
-        return $this->status === 'responses' && ! $this->responsesExpired();
+        return $this->emergencyDay->kitaYear->status === 'active' && $this->status === AllocationStatus::Responses->value && ! $this->responsesExpired();
+    }
+
+    public function superseded(): bool
+    {
+        return $this->emergencyDay->allocations()->where('status', AllocationStatus::Confirmed->value)->where('id', '>', $this->id)->exists();
     }
 
     public function proposalHash(): ?string

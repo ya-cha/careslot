@@ -21,7 +21,8 @@
         "lightningcss-linux-x64-gnu": "^1.29.1"
     },
     "overrides": {
-        "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000"
+        "vite": "npm:@voidzero-dev/vite-plus-core@8.4.5000",
+        "es-toolkit": "^1.53.1"
     },
     "devDependencies": {
         "@tailwindcss/forms": "^0.5.11"

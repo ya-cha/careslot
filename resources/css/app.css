@@ -32,3 +32,48 @@
     .data-table tbody tr:last-child td { @apply border-0; }
     .form-actions { @apply flex flex-wrap items-center justify-end gap-4 border-t border-gray-200 pt-6; }
 }
+
+.care-records, .care-overview, .waiting-container {
+    container-type: inline-size;
+}
+
+.overview-label {
+    display: none;
+}
+
+@container (width < 48rem) {
+    :is(.care-records, .care-overview) table,
+    :is(.care-records, .care-overview) tbody { @apply block w-full; }
+    :is(.care-records, .care-overview) thead { @apply sr-only; }
+    :is(.care-records, .care-overview) tbody tr {
+        @apply grid grid-cols-2 gap-x-3 gap-y-3 border-b border-gray-200 py-4;
+    }
+    :is(.care-records, .care-overview) tbody tr:last-child { @apply border-b-0; }
+    :is(.care-records, .care-overview) tbody td {
+        @apply min-w-0 max-w-none border-0 p-0 whitespace-normal wrap-anywhere;
+    }
+    :is(.care-records, .care-overview) td:is(:first-child, :last-child),
+    .care-records td[data-label="Status"], .care-records td[data-label="Wartelistenposition"] {
+        @apply col-span-full;
+    }
+    .care-records td[data-label]:not(:first-child)::before, .care-overview .overview-label {
+        @apply mb-1 block text-xs font-medium text-gray-500;
+    }
+    .care-records td[data-label]:not(:first-child)::before { content: attr(data-label); }
+    .care-records td:first-child { @apply font-semibold; }
+    .care-overview tbody tr { @apply px-4; }
+    .care-overview td:nth-last-child(-n+2) { @apply col-span-1 self-center; }
+    .care-overview td:last-child { @apply text-right; }
+    .care-overview.care-log td { @apply col-span-full text-left; }
+    .care-overview td:only-child { @apply col-span-full text-center; }
+}
+
+@container (width < 40rem) {
+    .waiting-table, .waiting-table tbody { @apply block w-full; }
+    .waiting-table thead { @apply sr-only; }
+    .waiting-table tbody tr {
+        @apply grid grid-cols-[2.25rem_2.25rem_1fr_auto] items-center gap-2 border-b border-gray-100 px-3 py-3;
+    }
+    .waiting-table tbody td { @apply w-auto min-w-0 border-0 p-0 wrap-anywhere; }
+    .waiting-table td.waiting-actions, .waiting-table td:only-child { @apply col-span-full; }
+}

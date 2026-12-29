@@ -116,3 +116,10 @@ it('keeps larger existing families editable while limiting each batch of additio
         ->assertSessionHasErrors('contacts');
     $this->assertDatabaseCount('parent_contacts', 11);
 });
+
+it('rejects weekday rules outside the selected year', function () {
+    [,$children] = careScenario(['never']);
+    $data = childContactData($children[0]);
+    $data['rules'][0]['valid_from'] = '2027-08-01';
+    $this->actingAs(User::factory()->administrator()->create())->put(route('children.update', $children[0]), $data)->assertSessionHasErrors('rules.0.valid_from');
+});

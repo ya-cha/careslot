@@ -4,6 +4,7 @@ namespace App\Http\Requests;
 
 use App\Models\Child;
 use App\Models\EmergencyAllocation;
+use App\Models\KitaYear;
 use App\Models\ParentContact;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -59,6 +60,12 @@ class ChildRequest extends FormRequest
         return [function (Validator $validator): void {
             if ($validator->errors()->isNotEmpty()) {
                 return;
+            }
+            $year = KitaYear::findOrFail($this->integer('kita_year_id'));
+            foreach ($this->array('rules') as $index => $rule) {
+                if ($year->ends_on->lt($rule['valid_from']) || (! empty($rule['valid_until']) && $year->starts_on->gt($rule['valid_until']))) {
+                    $validator->errors()->add("rules.$index.valid_from", 'Die Gültigkeit muss sich mit dem Kita-Jahr überschneiden.');
+                }
             }
             if (collect($this->array('contacts'))->filter(fn ($contact) => empty($contact['id']))->count() > 10) {
                 $validator->errors()->add('contacts', 'Bitte höchstens zehn neue Kontakte auf einmal ergänzen.');

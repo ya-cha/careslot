@@ -47,6 +47,7 @@ Route::middleware(['auth', 'can:viewAny,'.EmergencyAllocation::class])->group(fu
     Route::get('/kita-jahre', [KitaYearController::class, 'years'])->name('years.index');
     Route::post('/kita-jahre', [KitaYearController::class, 'storeYear'])->name('years.store');
     Route::post('/kita-jahre/{year}/archivieren', [KitaYearController::class, 'archiveYear'])->name('years.archive');
+    Route::post('/kita-jahre/{year}/freigeben', [KitaYearController::class, 'restoreYear'])->name('years.restore');
     Route::post('/kita-jahre/{year}/grundliste', [KitaYearController::class, 'initialize'])->name('years.initialize');
     Route::get('/kinder', [ChildController::class, 'children'])->name('children.index');
     Route::get('/kinder/neu', [ChildController::class, 'childForm'])->name('children.create');

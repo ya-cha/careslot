@@ -2,6 +2,7 @@
 
 use App\Models\CareGroup;
 use App\Models\EmergencyResponse;
+use App\Models\KitaYear;
 use App\Models\ParentContact;
 use App\Models\PersonalAccessToken;
 use App\Models\User;
@@ -49,3 +50,18 @@ it('shows saved parent choices and gives unsaved form values precedence', functi
     'saved choices' => [[], '0'],
     'unsaved choices' => [['regular_needed' => '1'], '1'],
 ]);
+
+it('ties the five defaults to the chosen year and locks the year when editing', function () {
+    [$year,$children] = careScenario(['never']);
+    KitaYear::factory()->create(['starts_on' => '2027-08-01', 'ends_on' => '2028-07-31']);
+    $this->actingAs(User::factory()->administrator()->create());
+    $page = $this->withSession(['_old_input' => ['kita_year_id' => $year->id]])->get(route('children.create'))->assertOk();
+    $fields = new XPath(HTMLDocument::createFromString($page->getContent(), LIBXML_NOERROR));
+    $fields->registerNamespace('html', 'http://www.w3.org/1999/xhtml');
+    expect($fields->evaluate('count(//html:input[@data-year-default="yes" and @value="2026-08-01"])'))->toBe(5.0);
+    $page = $this->get(route('children.edit', $children[0]))->assertOk();
+    $fields = new XPath(HTMLDocument::createFromString($page->getContent(), LIBXML_NOERROR));
+    $fields->registerNamespace('html', 'http://www.w3.org/1999/xhtml');
+    expect($fields->evaluate('count(//html:select[@name="kita_year_id" and @disabled])'))->toBe(1.0);
+    expect($fields->evaluate('count(//html:option[@*[name()="x-bind:hidden"]])'))->toBeGreaterThan(0.0);
+});

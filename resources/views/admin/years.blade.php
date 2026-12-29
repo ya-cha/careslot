@@ -18,7 +18,9 @@
                         @php($list = $lists->where('kita_year_id', $year->id)->firstWhere('group_id', $group->id))
                         <div class="flex flex-wrap items-center justify-between gap-3 py-4 last:pb-0">
                             <span class="text-sm font-medium">{{ $group->name }}</span>
-                            @if(!$list?->waiting_list_initialized_at)
+                            @if($year->status === 'archived')
+                                <span>Schreibgeschützt</span>
+                            @elseif(!$list?->waiting_list_initialized_at)
                                 <form method="POST" action="{{ route('years.initialize', $year) }}">
                                     @csrf
                                     <input type="hidden" name="group_id" value="{{ $group->id }}">
@@ -34,6 +36,10 @@
                     @if($year->status === 'active')
                         <x-slot:footer>
                             <form method="POST" action="{{ route('years.archive', $year) }}">@csrf<x-button submit color="gray" flat sm text="Jahr archivieren" icon="archive-box" /></form>
+                        </x-slot:footer>
+                    @else
+                        <x-slot:footer>
+                            <form method="POST" action="{{ route('years.restore', $year) }}">@csrf<x-button submit outline sm text="Jahr wieder freigeben" /></form>
                         </x-slot:footer>
                     @endif
                 @endcan

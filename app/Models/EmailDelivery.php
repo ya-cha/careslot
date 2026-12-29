@@ -2,11 +2,13 @@
 
 namespace App\Models;
 
+use App\Jobs\SendCareEmail;
 use Carbon\CarbonImmutable;
 use Database\Factories\EmailDeliveryFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Throwable;
 
 /**
  * @property array<string, mixed> $payload
@@ -19,6 +21,27 @@ class EmailDelivery extends Model
     use HasFactory;
 
     protected $hidden = ['payload'];
+
+    protected static function booted(): void
+    {
+        static::created(function (EmailDelivery $delivery): void {
+            if ($delivery->sent_at !== null) {
+                return;
+            }
+
+            // Defer even the unique job lock until the outer transaction commits.
+            $id = $delivery->id;
+            $delivery->getConnection()->afterCommit(static function () use ($id): void {
+                // A failed push must not abort the remaining callbacks. The hourly
+                // outbox sweep will pick up any deliveries that missed the queue.
+                try {
+                    SendCareEmail::dispatch($id);
+                } catch (Throwable $exception) {
+                    report($exception);
+                }
+            });
+        });
+    }
 
     /** @return array<string, string> */
     protected function casts(): array

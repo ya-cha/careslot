@@ -55,8 +55,9 @@
             <div class="mt-2 h-1.5 w-24 overflow-hidden rounded-full bg-gray-100" aria-hidden="true"><div class="h-full rounded-full bg-indigo-500" style="width: {{ $allocation->responses_count ? round($allocation->answered_count / $allocation->responses_count * 100) : 0 }}%"></div></div>
         @endinteract
         @interact('column_status', $allocation)
-            <x-badge :color="match ($allocation->status) { 'responses' => 'amber', 'proposed' => 'violet', 'confirmed' => 'gray', default => 'indigo' }" light>
-                {{ ['responses' => 'Rückmeldungen offen', 'closed' => 'Bereit zur Berechnung', 'proposed' => 'Vorschlag prüfen', 'confirmed' => 'Abgeschlossen'][$allocation->status] }}
+            @php($status = $allocation->responsesExpired() ? 'closed' : $allocation->status)
+            <x-badge :color="match ($status) { 'responses' => 'amber', 'proposed' => 'violet', 'confirmed' => 'gray', default => 'indigo' }" light>
+                {{ ['responses' => 'Rückmeldungen offen', 'closed' => 'Bereit zur Berechnung', 'proposed' => 'Vorschlag prüfen', 'confirmed' => 'Abgeschlossen'][$status] }}
             </x-badge>
         @endinteract
         @interact('column_action', $allocation)

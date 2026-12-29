@@ -150,6 +150,7 @@ it('queues hashed parent links for every contact and creates final mail only onc
 
     expect(EmailDelivery::where('kind', 'result')->count())->toBe(2);
     $this->assertDatabaseCount('email_deliveries', 4);
+    $this->assertDatabaseCount('jobs', 4);
     $this->assertDatabaseCount('allocation_results', 1);
 });
 

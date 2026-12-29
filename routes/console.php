@@ -8,5 +8,5 @@ Artisan::command('inspire', function () {
     $this->comment(Inspiring::quote());
 })->purpose('Display an inspiring quote');
 
-Schedule::command('careslot:close-responses')->everyMinute()->withoutOverlapping();
-Schedule::command('careslot:send-pending')->everyMinute()->withoutOverlapping();
+Schedule::command('careslot:close-responses')->hourly()->withoutOverlapping();
+Schedule::command('careslot:send-pending')->hourly()->withoutOverlapping();

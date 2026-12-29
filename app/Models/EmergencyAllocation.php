@@ -36,6 +36,16 @@ class EmergencyAllocation extends Model
         return ['capacity' => 'integer', 'source_revision' => 'integer', 'response_deadline' => 'immutable_datetime', 'responses_closed_at' => 'immutable_datetime', 'calculated_at' => 'immutable_datetime', 'confirmed_at' => 'immutable_datetime', 'proposal' => 'array'];
     }
 
+    public function responsesExpired(): bool
+    {
+        return $this->status === 'responses' && $this->response_deadline !== null && $this->response_deadline->lte(now());
+    }
+
+    public function acceptsResponses(): bool
+    {
+        return $this->status === 'responses' && ! $this->responsesExpired();
+    }
+
     public function proposalHash(): ?string
     {
         return $this->proposal !== null ? hash('sha256', json_encode($this->proposal, JSON_THROW_ON_ERROR)) : null;

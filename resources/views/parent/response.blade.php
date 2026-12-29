@@ -2,7 +2,7 @@
 @section('title', 'Ihre Rückmeldung')
 @section('content')
 @php($regular = in_array($response->claim_snapshot['status'], ['full','partial']))
-@php($closed = $allocation->status !== 'responses' || ($allocation->response_deadline && $allocation->response_deadline->lte(now())))
+@php($closed = ! $allocation->acceptsResponses())
 @php($unresolved = $response->claim_snapshot['status'] === 'ambiguous')
 <div class="mb-8">
     <p class="eyebrow">Ihre Betreuung</p>

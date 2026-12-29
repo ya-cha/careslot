@@ -113,7 +113,7 @@ it('updates pending email deadlines without resending messages or reactivating i
     $this->getJson(route('tokens.copy', $tokens[2]))->assertOk();
     $this->assertDatabaseCount('personal_access_tokens', 3);
     $this->assertDatabaseCount('email_deliveries', 3);
-    $this->assertDatabaseCount('jobs', 0);
+    $this->assertDatabaseCount('jobs', 3);
 });
 
 it('invalidates an old proposal and requires recalculation and confirmation after reopening', function () {

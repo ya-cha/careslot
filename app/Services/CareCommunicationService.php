@@ -19,7 +19,7 @@ class CareCommunicationService
         DB::transaction(function () use ($allocation, $reminder): void {
             KitaYear::whereKey($allocation->emergencyDay->kita_year_id)->lockForUpdate()->firstOrFail();
             $allocation = EmergencyAllocation::whereKey($allocation->id)->lockForUpdate()->firstOrFail();
-            if ($allocation->status !== 'responses' || ($allocation->response_deadline && $allocation->response_deadline->lte(now()))) {
+            if (! $allocation->acceptsResponses()) {
                 throw ValidationException::withMessages(['mail' => 'Rückmeldungsphase bereits geschlossen.']);
             }
             foreach ($allocation->responses()->with('child.family.contacts')->get() as $response) {

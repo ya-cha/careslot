@@ -31,6 +31,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 
 class CareAdminController extends Controller
 {
@@ -38,7 +39,15 @@ class CareAdminController extends Controller
 
     public function dashboard(): View
     {
-        return view('admin.dashboard', ['years' => KitaYear::withCount(['children' => fn ($query) => $query->when($this->access->user()->group_id, fn ($query, $groupId) => $query->where('group_id', $groupId))->where('active', true)])->orderByDesc('starts_on')->get(), 'allocations' => EmergencyAllocation::whereHas('emergencyDay', fn ($query) => $this->access->scope($query))->with('emergencyDay.kitaYear', 'emergencyDay.group')->withCount(['responses', 'responses as answered_count' => fn ($query) => $query->whereNotNull('responded_at')])->orderByDesc('id')->paginate(15), 'childrenCount' => $this->access->scope(Child::query())->where('active', true)->count(), 'pendingCount' => EmergencyResponse::whereHas('allocation.emergencyDay', fn ($query) => $this->access->scope($query))->whereNull('responded_at')->whereHas('allocation', fn ($query) => $query->where('status', 'responses'))->count()]);
+        return view('admin.dashboard', [
+            'years' => KitaYear::withCount(['children' => fn ($query) => $query->when($this->access->user()->group_id, fn ($query, $groupId) => $query->where('group_id', $groupId))->where('active', true)])->orderByDesc('starts_on')->get(),
+            'allocations' => EmergencyAllocation::whereHas('emergencyDay', fn ($query) => $this->access->scope($query))->with('emergencyDay.kitaYear', 'emergencyDay.group')->withCount(['responses', 'responses as answered_count' => fn ($query) => $query->whereNotNull('responded_at')])->orderByDesc('id')->paginate(15),
+            'childrenCount' => $this->access->scope(Child::query())->where('active', true)->count(),
+            'pendingCount' => EmergencyResponse::whereHas('allocation.emergencyDay', fn ($query) => $this->access->scope($query))
+                ->whereNull('responded_at')
+                ->whereHas('allocation', fn ($query) => $query->acceptingResponses())
+                ->count(),
+        ]);
     }
 
     public function years(): View
@@ -297,12 +306,20 @@ class CareAdminController extends Controller
     {
         $this->access->authorize(EmergencyAllocation::findOrFail($delivery->emergency_allocation_id)->emergencyDay->group_id);
         DB::transaction(function () use ($delivery): void {
-            $this->allocations->locked(EmergencyAllocation::findOrFail($delivery->emergency_allocation_id));
-            $copy = EmailDelivery::create(['emergency_allocation_id' => $delivery->emergency_allocation_id, 'parent_contact_id' => $delivery->parent_contact_id, 'deduplication_key' => 'resend:'.bin2hex(random_bytes(16)), 'kind' => $delivery->kind, 'payload' => $delivery->payload]);
+            $allocation = $this->allocations->locked(EmergencyAllocation::findOrFail($delivery->emergency_allocation_id));
+            $reason = $delivery->skipReason();
+            if ($reason !== null) {
+                throw ValidationException::withMessages(['mail' => $reason]);
+            }
+            $payload = $delivery->payload;
+            if ($delivery->kind !== 'result') {
+                $payload['deadline'] = $allocation->response_deadline?->format('d.m.Y H:i');
+            }
+            $copy = EmailDelivery::create(['emergency_allocation_id' => $delivery->emergency_allocation_id, 'parent_contact_id' => $delivery->parent_contact_id, 'deduplication_key' => 'resend:'.bin2hex(random_bytes(16)), 'kind' => $delivery->kind, 'payload' => $payload]);
             $this->audit->record('mail.resent', $copy, ['original_delivery_id' => $delivery->id]);
         });
 
-        return back()->with('success', 'E-Mail erneut zum Versand vorgemerkt. Für widerrufene Links bitte eine neue Rückmeldungsanfrage versenden.');
+        return back()->with('success', 'E-Mail erneut zum Versand vorgemerkt.');
     }
 
     public function history(): View

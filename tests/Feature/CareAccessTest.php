@@ -287,7 +287,7 @@ it('does not send pending messages whose personal link has been revoked', functi
 
     Notification::assertNothingSent();
     expect($delivery->fresh()->sent_at)->toBeNull();
-    expect($delivery->fresh()->last_error)->toContain('Versand abgebrochen');
+    expect($delivery->fresh()->skip_reason)->toContain('widerrufen');
 });
 
 it('revokes previous links when a contact email is corrected', function () {

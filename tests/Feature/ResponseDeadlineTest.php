@@ -165,3 +165,19 @@ it('requires explicit reopening when a previously opened deadline form is submit
         ->assertSessionHasErrors('response_deadline');
     expect($allocation->fresh()->acceptsResponses())->toBeFalse();
 });
+
+it('counts only unanswered open responses before the hourly sweep', function () {
+    $this->freezeTime();
+    [, , $allocation] = careScenario(['always', 'never']);
+    $allocation->responses()->firstOrFail()->update(['responded_at' => now()]);
+    $this->actingAs(User::factory()->administrator()->for($allocation->emergencyDay->group, 'group')->create());
+
+    $this->get(route('dashboard'))->assertViewHas('pendingCount', 1);
+    $allocation->update(['response_deadline' => now()->addMinute()]);
+    $this->get(route('dashboard'))->assertViewHas('pendingCount', 1);
+    $this->travel(1)->minute();
+    $this->get(route('dashboard'))->assertViewHas('pendingCount', 0)->assertSee('Bereit zur Berechnung');
+    expect($allocation->fresh()->status)->toBe('responses');
+    $this->artisan('careslot:close-responses')->assertSuccessful();
+    $this->get(route('dashboard'))->assertViewHas('pendingCount', 0);
+});

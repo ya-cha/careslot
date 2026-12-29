@@ -3,7 +3,6 @@
 namespace App\Jobs;
 
 use App\Models\EmailDelivery;
-use App\Models\PersonalAccessToken;
 use App\Notifications\CareMessage;
 use Illuminate\Contracts\Queue\ShouldBeUnique;
 use Illuminate\Contracts\Queue\ShouldQueue;
@@ -35,14 +34,13 @@ class SendCareEmail implements ShouldBeUnique, ShouldQueue
     public function handle(): void
     {
         Cache::lock('care-email:'.$this->deliveryId, 60)->block(5, function (): void {
-            $delivery = EmailDelivery::find($this->deliveryId);
-            if (! $delivery || $delivery->sent_at) {
+            $delivery = EmailDelivery::pending()->find($this->deliveryId);
+            if (! $delivery) {
                 return;
             }
-            $payload = $delivery->payload;
-            $access = PersonalAccessToken::where('token_hash', hash('sha256', $payload['token']))->first();
-            if (! $access || $access->revoked_at || ($access->expires_at && $access->expires_at->lte(now()))) {
-                $delivery->update(['attempts' => 4, 'last_error' => 'Persönlicher Link widerrufen oder abgelaufen. Versand abgebrochen.']);
+            $reason = $delivery->skipReason();
+            if ($reason !== null) {
+                $delivery->update(['skipped_at' => now(), 'skip_reason' => $reason, 'last_error' => null]);
 
                 return;
             }

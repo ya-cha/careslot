@@ -55,6 +55,7 @@ it('recovers a failed queue push without blocking other recipients or duplicatin
 });
 
 it('queues reminders and manual resends immediately', function () {
+    $this->travelTo('2026-10-26 08:00:00');
     [, $children, $allocation] = careScenario(['always']);
     ParentContact::factory()->for($children[0]->family)->create();
 

@@ -90,7 +90,7 @@ class EmergencyAllocationService
 
     private function updatePendingDeadlines(EmergencyAllocation $allocation): void
     {
-        foreach (EmailDelivery::where('emergency_allocation_id', $allocation->id)->whereNull('sent_at')->whereIn('kind', ['request', 'reminder'])->get() as $delivery) {
+        foreach (EmailDelivery::where('emergency_allocation_id', $allocation->id)->pending()->whereIn('kind', ['request', 'reminder'])->get() as $delivery) {
             $payload = $delivery->payload;
             $payload['deadline'] = $allocation->response_deadline?->format('d.m.Y H:i');
             $delivery->update(['payload' => $payload]);

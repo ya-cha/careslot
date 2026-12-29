@@ -18,15 +18,22 @@ class DashboardController extends Controller
 
     public function dashboard(): View
     {
-        return view('admin.dashboard', [
-            'years' => KitaYear::withCount(['children' => fn ($query) => $query->when($this->access->user()->group_id, fn ($query, $groupId) => $query->where('group_id', $groupId))->where('active', true)])->orderByDesc('starts_on')->get(),
-            'allocations' => EmergencyAllocation::whereHas('emergencyDay', fn ($query) => $this->access->scope($query))->with('emergencyDay.kitaYear', 'emergencyDay.group')->withCount(['responses', 'responses as answered_count' => fn ($query) => $query->whereNotNull('responded_at')])->orderByDesc('id')->paginate(15),
-            'childrenCount' => $this->access->scope(Child::query())->where('active', true)->count(),
-            'pendingCount' => EmergencyResponse::whereHas('allocation.emergencyDay', fn ($query) => $this->access->scope($query))
-                ->whereNull('responded_at')
-                ->whereHas('allocation', fn ($query) => $query->acceptingResponses())
-                ->count(),
-        ]);
+        $currentYear = KitaYear::where('status', 'active')->whereDate('starts_on', '<=', today())
+            ->whereDate('ends_on', '>=', today())->latest('starts_on')->first();
+        $allocations = EmergencyAllocation::whereHas('emergencyDay', fn ($query) => $this->access->scope($query))
+            ->with('emergencyDay.kitaYear', 'emergencyDay.group')
+            ->withCount([
+                'responses' => fn ($query) => $query->participating(),
+                'responses as answered_count' => fn ($query) => $query->participating()->whereNotNull('responded_at'),
+            ])->latest('id')->paginate(15);
+        $childrenCount = $this->access->scope(Child::query())->where('active', true)->count();
+        $pendingCount = EmergencyResponse::participating()
+            ->whereHas('allocation.emergencyDay', fn ($query) => $this->access->scope($query))
+            ->whereNull('responded_at')
+            ->whereHas('allocation', fn ($query) => $query->acceptingResponses())
+            ->count();
+
+        return view('admin.dashboard', compact('currentYear', 'allocations', 'childrenCount', 'pendingCount'));
     }
 
     public function history(): View

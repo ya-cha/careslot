@@ -1,6 +1,9 @@
 @extends('layouts.app')
 @section('title', 'Notbetreuung anlegen')
 @section('content')
+@foreach($errors->get('claim.*') as $field => $messages)
+    <p class="mb-3"><a class="underline" href="{{ route('children.edit', substr($field, 6)) }}">{{ $messages[0] }} Kind bearbeiten</a></p>
+@endforeach
 <div class="page-heading">
     <div><h1>Notbetreuung anlegen</h1><p class="muted">Kapazität und Betreuungszeit vor Beginn der Vergabe festlegen.</p></div>
 </div>

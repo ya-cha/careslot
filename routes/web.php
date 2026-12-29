@@ -59,6 +59,7 @@ Route::middleware(['auth', 'can:viewAny,'.EmergencyAllocation::class])->group(fu
     Route::get('/notbetreuung/neu', [EmergencyAllocationController::class, 'newDay'])->name('days.create');
     Route::post('/notbetreuung', [EmergencyAllocationController::class, 'storeDay'])->name('days.store');
     Route::get('/vergaben/{allocation}', [EmergencyAllocationController::class, 'show'])->name('allocations.show');
+    Route::put('/vergaben/{allocation}/korrektur', [EmergencyAllocationController::class, 'correct'])->name('allocations.correct');
     Route::put('/vergaben/{allocation}/rueckmeldefrist', [EmergencyAllocationController::class, 'updateDeadline'])->name('allocations.deadline.update');
     Route::post('/vergaben/{allocation}/wiedereroeffnen', [EmergencyAllocationController::class, 'reopenResponses'])->name('allocations.responses.reopen');
     Route::post('/vergaben/{allocation}/aktion', [EmergencyAllocationController::class, 'action'])->name('allocations.action');

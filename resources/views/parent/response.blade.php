@@ -1,9 +1,9 @@
 @extends('layouts.app')
 @section('title', 'Ihre Rückmeldung')
 @section('content')
-@php($regular = in_array($response->claim_snapshot['status'], ['full','partial']))
+@php($regular = $response->claimStatus()->regular())
 @php($closed = ! $allocation->acceptsResponses())
-@php($unresolved = $response->claim_snapshot['status'] === 'ambiguous')
+@php($unresolved = $response->claimStatus() === \App\Models\ClaimStatus::Ambiguous)
 <div class="mb-8">
     <p class="eyebrow">Ihre Betreuung</p>
     <h1>Hallo, Familie {{ $response->child->last_name }}.</h1>
@@ -22,17 +22,20 @@
         </div>
     </x-card>
 </div>
-@if($allocation->status === 'confirmed')
-    @php($result = $allocation->results()->where('child_id', $response->child_id)->first())
+@if($historical)
+    <x-alert color="amber" light title="Früheres Ergebnis – nicht mehr gültig" text="Für diesen Tag wurde eine neue Vergabe bestätigt. Maßgeblich ist die neueste Bestätigung. Bitte verwenden Sie den Link aus der neuesten Ergebnismail oder fragen Sie beim Elternbeirat nach." />
+@elseif($allocation->state() === \App\Models\AllocationStatus::Confirmed)
     <x-card bordered shadowless>
-        <h2>{{ $result?->awarded ? 'Ein Platz für '.$response->child->first_name.'.' : 'In diesem Verfahren wurde kein Platz vergeben.' }}</h2>
+        <h2>{{ $result?->awarded ? 'Ein Platz für '.$response->child->first_name.'.' : ($response->regular_needed === false ? 'Sie haben den regulären Platz freigegeben.' : 'Für dieses Kind wurde kein Platz vergeben.') }}</h2>
         <p class="muted">{{ $result?->reason }}</p>
         @if($result?->awarded)<p class="mt-4 text-sm">{{ $allocation->emergencyDay->careTimeLabel() }}</p>@endif
     </x-card>
+@elseif(!$response->participates($allocation))
+    <x-alert color="amber" light title="Dieses Kind nimmt nicht mehr an der Vergabe teil." />
 @elseif($closed)
-    <x-alert color="indigo" light icon="lock-closed" title="Die Rückmeldungsphase ist geschlossen." text="Ihre Angaben sind gespeichert. Sobald der Administrator die Vergabe bestätigt hat, erhalten Sie das verbindliche Ergebnis per E-Mail." />
+    <x-alert color="indigo" light icon="lock-closed" title="Die Rückmeldungsphase ist geschlossen." :text="($response->responded_at ? 'Ihre Angaben sind gespeichert.' : 'Es wurde keine Rückmeldung abgegeben.').' Nach der Bestätigung erhalten Sie das Ergebnis per E-Mail.'" />
 @elseif($unresolved)
-    <x-alert color="amber" light icon="information-circle" title="Ihr Betreuungsanspruch wird geklärt." text="Bitte wenden Sie sich an den Administrator. Danach können Sie Ihren Bedarf hier angeben." />
+    <x-alert color="amber" light icon="information-circle" title="Ihr Betreuungsanspruch wird geklärt." text="Bitte wenden Sie sich an den Administrator. Nach der Aktualisierung der Teilnehmer können Sie hier während der offenen Phase antworten." />
 @else
     <x-card bordered shadowless header="Betreuungsbedarf">
         <form class="space-y-6" method="POST" action="{{ route('parent.update', $token) }}">

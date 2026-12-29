@@ -2,6 +2,7 @@
 
 namespace App\Notifications;
 
+use App\Models\DeliveryKind;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Notifications\Notification;
 
@@ -18,10 +19,17 @@ class CareMessage extends Notification
 
     public function toMail(object $notifiable): MailMessage
     {
-        $result = $this->kind === 'result';
+        $result = $this->kind === DeliveryKind::Result->value;
         $message = (new MailMessage)->subject($result ? 'Verbindliches Ergebnis der Notbetreuung' : 'Rückmeldung zur Notbetreuung')
             ->greeting('Liebe Familie,')->line('Notbetreuung am '.$this->payload['date'].' für '.$this->payload['child_name'].'.');
-        $message->line($result ? ($this->payload['awarded'] ? 'Der Elternbeirat hat einen Betreuungsplatz verbindlich bestätigt.' : 'In diesem Verfahren wurde kein Betreuungsplatz vergeben.') : 'Bitte teilen Sie uns Ihren Betreuungsbedarf mit. Ohne Rückmeldung bleibt ein regulärer Anspruch bestehen.');
+        if ($result && ($this->payload['replacement'] ?? false)) {
+            $message->line('Dieses Ergebnis ersetzt die bisherige Vergabe für diesen Betreuungstag.');
+        }
+        $message->line(match (true) {
+            ! $result => 'Bitte teilen Sie uns Ihren Betreuungsbedarf mit. Ohne Rückmeldung bleibt ein regulärer Anspruch bestehen.',
+            $this->payload['awarded'] => 'Der Elternbeirat hat einen Betreuungsplatz verbindlich bestätigt.',
+            default => $this->payload['reason'] ?? 'Für dieses Kind wurde kein Betreuungsplatz vergeben.',
+        });
         if (isset($this->payload['care_time'])) {
             $message->line($this->payload['care_time'].'.');
         }

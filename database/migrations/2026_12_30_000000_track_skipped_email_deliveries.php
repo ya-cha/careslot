@@ -9,7 +9,9 @@ return new class extends Migration
     public function up(): void
     {
         Schema::table('email_deliveries', function (Blueprint $table) {
-            $table->timestamp('skipped_at')->nullable();
+            if (! Schema::hasColumn('email_deliveries', 'skipped_at')) {
+                $table->timestamp('skipped_at')->nullable();
+            }
             $table->string('skip_reason')->nullable();
         });
     }

@@ -4,15 +4,16 @@ namespace App\Http\Controllers;
 
 use App\Models\EmailDelivery;
 use App\Models\EmergencyAllocation;
+use App\Models\KitaYear;
 use App\Models\PersonalAccessToken;
 use App\Services\AuditService;
+use App\Services\CareCommunicationService;
 use App\Services\EmergencyAllocationService;
 use App\Services\GroupAccessService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Gate;
-use Illuminate\Validation\ValidationException;
 
 class EmailDeliveryController extends Controller
 {
@@ -20,13 +21,15 @@ class EmailDeliveryController extends Controller
         private GroupAccessService $access,
         private AuditService $audit,
         private EmergencyAllocationService $allocations,
+        private CareCommunicationService $communication,
     ) {}
 
     public function revoke(PersonalAccessToken $token): RedirectResponse
     {
         $this->access->authorize($token->response->allocation->emergencyDay->group_id);
         DB::transaction(function () use ($token): void {
-            $this->allocations->locked($token->response->allocation);
+            KitaYear::whereKey($token->response->allocation->emergencyDay->kita_year_id)->lockForUpdate()->firstOrFail();
+            $token = PersonalAccessToken::whereKey($token->id)->lockForUpdate()->firstOrFail();
             $token->update(['revoked_at' => now()]);
             $this->audit->record('access.revoked', $token, ['parent_contact_id' => $token->parent_contact_id]);
         });
@@ -56,16 +59,14 @@ class EmailDeliveryController extends Controller
     {
         $this->access->authorize(EmergencyAllocation::findOrFail($delivery->emergency_allocation_id)->emergencyDay->group_id);
         DB::transaction(function () use ($delivery): void {
-            $allocation = $this->allocations->locked(EmergencyAllocation::findOrFail($delivery->emergency_allocation_id));
-            $reason = $delivery->skipReason();
-            if ($reason !== null) {
-                throw ValidationException::withMessages(['mail' => $reason]);
-            }
-            $payload = $delivery->payload;
-            if ($delivery->kind !== 'result') {
-                $payload['deadline'] = $allocation->response_deadline?->format('d.m.Y H:i');
-            }
-            $copy = EmailDelivery::create(['emergency_allocation_id' => $delivery->emergency_allocation_id, 'parent_contact_id' => $delivery->parent_contact_id, 'deduplication_key' => 'resend:'.bin2hex(random_bytes(16)), 'kind' => $delivery->kind, 'payload' => $payload]);
+            $this->allocations->locked(EmergencyAllocation::findOrFail($delivery->emergency_allocation_id));
+            $copy = EmailDelivery::create([
+                'emergency_allocation_id' => $delivery->emergency_allocation_id,
+                'parent_contact_id' => $delivery->parent_contact_id,
+                'deduplication_key' => 'resend:'.bin2hex(random_bytes(16)),
+                'kind' => $delivery->kind,
+                'payload' => $this->communication->currentPayload($delivery->refresh()),
+            ]);
             $this->audit->record('mail.resent', $copy, ['original_delivery_id' => $delivery->id]);
         });
 

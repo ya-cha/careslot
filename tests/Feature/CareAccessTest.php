@@ -300,3 +300,17 @@ it('revokes previous links when a contact email is corrected', function () {
     $this->get(route('parent.show', $plain))->assertNotFound();
     expect($contact->fresh()->email)->toBe('corrected@example.com');
 });
+
+it('distinguishes no response from a saved release', function (bool $responded) {
+    [$plain,$response] = parentAccess(true);
+    if ($responded) {
+        $response->update(['regular_needed' => false, 'responded_at' => now()]);
+    }
+    $service = app(EmergencyAllocationService::class);
+    $service->close($response->allocation);
+    $this->get(route('parent.show', $plain))->assertSee($responded ? 'Ihre Angaben sind gespeichert' : 'Es wurde keine Rückmeldung abgegeben');
+    if ($responded) {
+        $response->allocation->update(['status' => 'confirmed']);
+        $this->get(route('parent.show', $plain))->assertSee('Sie haben den regulären Platz freigegeben.');
+    }
+})->with([true, false]);

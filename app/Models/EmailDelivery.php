@@ -53,30 +53,9 @@ class EmailDelivery extends Model
         $query->whereNull('sent_at')->whereNull('skipped_at');
     }
 
-    public function skipReason(): ?string
+    public function deliveryKind(): DeliveryKind
     {
-        $access = PersonalAccessToken::where('token_hash', hash('sha256', $this->payload['token']))
-            ->where('parent_contact_id', $this->parent_contact_id)
-            ->first();
-        if (! $access || $access->revoked_at || $access->expires_at?->lte(now())) {
-            return 'Persönlicher Link ungültig, widerrufen oder abgelaufen.';
-        }
-
-        $response = $access->response;
-        if ($response->emergency_allocation_id !== $this->emergency_allocation_id) {
-            return 'Persönlicher Link gehört zu einem anderen Verfahren.';
-        }
-        if ($this->kind === 'result') {
-            return null;
-        }
-        if (! $response->allocation->acceptsResponses()) {
-            return 'Die Rückmeldungsphase ist geschlossen.';
-        }
-        if ($this->kind === 'reminder' && $response->responded_at !== null) {
-            return 'Die Rückmeldung liegt bereits vor.';
-        }
-
-        return null;
+        return DeliveryKind::from($this->kind);
     }
 
     /** @return array<string, string> */

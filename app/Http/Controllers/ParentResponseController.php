@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\ParentResponseRequest;
+use App\Models\AllocationStatus;
 use App\Services\EmergencyAllocationService;
 use App\Services\ParentResponseService;
 use Illuminate\Contracts\View\View;
@@ -16,7 +17,12 @@ class ParentResponseController extends Controller
     {
         $access = $this->responses->access($token);
 
-        return view('parent.response', ['response' => $access->response, 'allocation' => $allocations->closeIfExpired($access->response->allocation), 'token' => $token]);
+        $response = $access->response;
+        $allocation = $allocations->closeIfExpired($response->allocation);
+        $result = $allocation->results()->where('child_id', $response->child_id)->first();
+        $historical = $allocation->status === AllocationStatus::Confirmed->value && $allocation->superseded();
+
+        return view('parent.response', compact('response', 'allocation', 'token', 'historical', 'result'));
     }
 
     public function update(ParentResponseRequest $request, string $token): RedirectResponse

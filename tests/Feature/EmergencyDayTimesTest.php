@@ -62,3 +62,10 @@ it('rejects invalid times and requires an end after the start only when both are
     ['25:00', null, 'starts_at'], [null, 'invalid', 'ends_at'],
     ['12:00', '11:00', 'ends_at'], ['12:00', '12:00', 'ends_at'],
 ]);
+
+it('normalizes SQL time columns to the same minute precision as the form', function () {
+    $day = EmergencyDay::factory()->create(['starts_at' => '08:05:00', 'ends_at' => '16:30:00'])->refresh();
+    expect($day->starts_at)->toBe('08:05');
+    expect($day->ends_at)->toBe('16:30');
+    expect($day->careTimeLabel())->toBe('Notbetreuung von 08:05 bis 16:30 Uhr');
+});

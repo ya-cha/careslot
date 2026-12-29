@@ -5,6 +5,7 @@ namespace App\Models;
 use Carbon\CarbonImmutable;
 use Database\Factories\EmergencyDayFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Casts\Attribute;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -33,10 +34,28 @@ class EmergencyDay extends Model
         return ['date' => 'immutable_date', 'capacity' => 'integer'];
     }
 
+    /** @return Attribute<string|null, never> */
+    protected function startsAt(): Attribute
+    {
+        return $this->minutePrecision();
+    }
+
+    /** @return Attribute<string|null, never> */
+    protected function endsAt(): Attribute
+    {
+        return $this->minutePrecision();
+    }
+
+    /** @return Attribute<string|null, never> */
+    private function minutePrecision(): Attribute
+    {
+        return Attribute::get(fn (?string $value): ?string => $value === null ? null : substr($value, 0, 5));
+    }
+
     public function careTimeLabel(): string
     {
-        $start = $this->starts_at ? substr($this->starts_at, 0, 5) : null;
-        $end = $this->ends_at ? substr($this->ends_at, 0, 5) : null;
+        $start = $this->starts_at;
+        $end = $this->ends_at;
 
         return match (true) {
             $start !== null && $end !== null => 'Notbetreuung von '.$start.' bis '.$end.' Uhr',

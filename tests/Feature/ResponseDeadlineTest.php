@@ -89,12 +89,13 @@ it('requires authentication to edit a deadline', function () {
 it('rechecks an extended deadline after the scheduler selected an expired procedure', function () {
     $this->freezeTime();
     [$year, $children, $allocation] = careScenario(['always']);
-    $allocation->update(['response_deadline' => now()->subMinute()]);
+    $allocation->update(['response_deadline' => now()->addMinute()]);
     $staleAllocation = $allocation->fresh();
     $service = app(EmergencyAllocationService::class);
     $service->updateResponseDeadline($allocation, now()->addDay()->format('Y-m-d H:i:s'));
 
-    $service->close($staleAllocation, onlyIfExpired: true);
+    $this->travel(2)->minutes();
+    $service->closeIfExpired($staleAllocation);
 
     expect($allocation->fresh()->status)->toBe('responses');
     expect($allocation->fresh()->responses_closed_at)->toBeNull();
@@ -115,5 +116,68 @@ it('updates the deadline in pending request emails without sending additional me
     expect($delivery->fresh()->payload['token'])->toBe($token);
     expect($delivery->fresh()->sent_at)->toBeNull();
     $this->assertDatabaseCount('email_deliveries', 1);
-    $this->assertDatabaseCount('jobs', 0);
+    $this->assertDatabaseCount('jobs', 1);
+});
+
+it('closes on first authorized access and records the deadline separately from processing time', function (string $viewer) {
+    $this->travelTo('2026-10-26 08:00:00');
+    [, $children, $allocation] = careScenario(['never']);
+    ParentContact::factory()->for($children[0]->family)->create();
+    app(CareCommunicationService::class)->requestResponses($allocation);
+    $allocation->update(['response_deadline' => now()]);
+    $this->travel(15)->minutes();
+
+    $this->get(route('allocations.show', $allocation))->assertRedirect(route('login'));
+    expect($allocation->fresh()->status)->toBe('responses');
+    if ($viewer === 'parent') {
+        $this->get(route('parent.show', EmailDelivery::sole()->payload['token']))->assertOk();
+    } else {
+        $this->actingAs(User::factory()->administrator()->create());
+        $this->get(route('dashboard'))->assertOk()->assertSee('Bereit zur Berechnung');
+        $this->get(route('allocations.show', $allocation))->assertOk()->assertSee('Bereit für den Vergabevorschlag');
+    }
+
+    expect($allocation->fresh()->status)->toBe('closed');
+    expect($allocation->fresh()->responses_closed_at->equalTo(now()))->toBeTrue();
+    $this->artisan('careslot:close-responses')->assertSuccessful();
+    expect(AuditLog::where('event', 'responses.closed')->sole()->data['deadline'])
+        ->toBe($allocation->response_deadline->toIso8601String());
+})->with(['admin', 'parent']);
+
+it('can propose directly at the deadline without a prior page view or scheduler run', function () {
+    $this->freezeTime();
+    [, , $allocation] = careScenario(['always']);
+    $allocation->update(['response_deadline' => now()]);
+
+    app(EmergencyAllocationService::class)->propose($allocation);
+
+    expect($allocation->fresh()->status)->toBe('proposed');
+    expect(AuditLog::where('event', 'responses.closed')->count())->toBe(1);
+});
+
+it('requires explicit reopening when a previously opened deadline form is submitted too late', function () {
+    $this->freezeTime();
+    [, , $allocation] = careScenario(['always']);
+    $allocation->update(['response_deadline' => now()]);
+    $this->actingAs(User::factory()->administrator()->create());
+
+    $this->put(route('allocations.deadline.update', $allocation), ['response_deadline' => null])
+        ->assertSessionHasErrors('response_deadline');
+    expect($allocation->fresh()->acceptsResponses())->toBeFalse();
+});
+
+it('counts only unanswered open responses before the hourly sweep', function () {
+    $this->freezeTime();
+    [, , $allocation] = careScenario(['always', 'never']);
+    $allocation->responses()->firstOrFail()->update(['responded_at' => now()]);
+    $this->actingAs(User::factory()->administrator()->for($allocation->emergencyDay->group, 'group')->create());
+
+    $this->get(route('dashboard'))->assertViewHas('pendingCount', 1);
+    $allocation->update(['response_deadline' => now()->addMinute()]);
+    $this->get(route('dashboard'))->assertViewHas('pendingCount', 1);
+    $this->travel(1)->minute();
+    $this->get(route('dashboard'))->assertViewHas('pendingCount', 0)->assertSee('Bereit zur Berechnung');
+    expect($allocation->fresh()->status)->toBe('responses');
+    $this->artisan('careslot:close-responses')->assertSuccessful();
+    $this->get(route('dashboard'))->assertViewHas('pendingCount', 0);
 });

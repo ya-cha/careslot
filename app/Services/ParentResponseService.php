@@ -29,7 +29,7 @@ class ParentResponseService
             $token = $this->access($plainToken);
             $allocation = $this->allocations->locked($token->response->allocation);
             $token = $this->access($plainToken);
-            if ($allocation->status !== 'responses' || ($allocation->response_deadline && $allocation->response_deadline->lte(now()))) {
+            if (! $allocation->acceptsResponses()) {
                 throw ValidationException::withMessages(['response' => 'Die Rückmeldungsphase ist geschlossen.']);
             }
 

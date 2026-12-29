@@ -14,7 +14,7 @@ class ProcessCareMail extends Command
 
     public function handle(): int
     {
-        EmailDelivery::whereNull('sent_at')->when(! $this->option('retry'), fn ($query) => $query->where('attempts', '<', 4))->orderBy('id')->each(function (EmailDelivery $delivery): void {
+        EmailDelivery::pending()->when(! $this->option('retry'), fn ($query) => $query->where('attempts', '<', 4))->eachById(function (EmailDelivery $delivery): void {
             if ($this->option('retry')) {
                 $delivery->update(['attempts' => 0]);
             }

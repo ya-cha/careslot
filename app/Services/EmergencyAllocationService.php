@@ -48,7 +48,7 @@ class EmergencyAllocationService
     {
         DB::transaction(function () use ($allocation, $deadline): void {
             $allocation = $this->locked($allocation);
-            if ($allocation->status !== 'responses') {
+            if (! $allocation->acceptsResponses()) {
                 throw ValidationException::withMessages(['response_deadline' => 'Die Rückmeldefrist kann nur während einer offenen Rückmeldungsphase geändert werden.']);
             }
             $newDeadline = $deadline !== null ? Date::parse($deadline) : null;
@@ -68,8 +68,7 @@ class EmergencyAllocationService
 
         DB::transaction(function () use ($allocation, $deadline): void {
             $allocation = $this->locked($allocation);
-            $expired = $allocation->status === 'responses' && $allocation->response_deadline !== null && $allocation->response_deadline->lte(now());
-            if (! in_array($allocation->status, ['closed', 'proposed'], true) && ! $expired) {
+            if (! in_array($allocation->status, ['closed', 'proposed'], true) && ! $allocation->responsesExpired()) {
                 $this->fail($allocation->status === 'confirmed'
                     ? 'Die Vergabe ist bereits bestätigt. Änderungen erfordern ein neues Verfahren.'
                     : 'Die Rückmeldungsphase ist bereits offen.');
@@ -91,26 +90,41 @@ class EmergencyAllocationService
 
     private function updatePendingDeadlines(EmergencyAllocation $allocation): void
     {
-        foreach (EmailDelivery::where('emergency_allocation_id', $allocation->id)->whereNull('sent_at')->whereIn('kind', ['request', 'reminder'])->get() as $delivery) {
+        foreach (EmailDelivery::where('emergency_allocation_id', $allocation->id)->pending()->whereIn('kind', ['request', 'reminder'])->get() as $delivery) {
             $payload = $delivery->payload;
             $payload['deadline'] = $allocation->response_deadline?->format('d.m.Y H:i');
             $delivery->update(['payload' => $payload]);
         }
     }
 
-    public function close(EmergencyAllocation $allocation, bool $onlyIfExpired = false): void
+    public function closeIfExpired(EmergencyAllocation $allocation): EmergencyAllocation
     {
-        DB::transaction(function () use ($allocation, $onlyIfExpired): void {
+        if (! $allocation->responsesExpired()) {
+            return $allocation;
+        }
+
+        return $this->close($allocation, onlyIfExpired: true);
+    }
+
+    public function close(EmergencyAllocation $allocation, bool $onlyIfExpired = false): EmergencyAllocation
+    {
+        return DB::transaction(function () use ($allocation, $onlyIfExpired): EmergencyAllocation {
             $allocation = $this->locked($allocation);
-            if ($allocation->status !== 'responses') {
-                return;
+            if ($allocation->status === 'responses' && (! $onlyIfExpired || $allocation->responsesExpired())) {
+                $this->closeLocked($allocation);
             }
-            if ($onlyIfExpired && ($allocation->response_deadline === null || $allocation->response_deadline->gt(now()))) {
-                return;
-            }
-            $allocation->update(['status' => 'closed', 'responses_closed_at' => now()]);
-            $this->audit->record('responses.closed', $allocation, ['missing' => $allocation->responses()->whereNull('responded_at')->count()]);
+
+            return $allocation;
         });
+    }
+
+    private function closeLocked(EmergencyAllocation $allocation): void
+    {
+        $allocation->update(['status' => 'closed', 'responses_closed_at' => now()]);
+        $this->audit->record('responses.closed', $allocation, [
+            'missing' => $allocation->responses()->whereNull('responded_at')->count(),
+            'deadline' => $allocation->response_deadline?->toIso8601String(),
+        ]);
     }
 
     /** @return array<string, mixed> */
@@ -120,6 +134,9 @@ class EmergencyAllocationService
             $allocation = $this->locked($allocation);
             if ($allocation->status === 'proposed') {
                 return $allocation->proposal;
+            }
+            if ($allocation->responsesExpired()) {
+                $this->closeLocked($allocation);
             }
             if ($allocation->status !== 'closed') {
                 $this->fail('Die Rückmeldungsphase muss vor der Berechnung geschlossen werden.');

@@ -5,6 +5,8 @@ namespace App\Models;
 use Carbon\CarbonImmutable;
 use Database\Factories\EmergencyAllocationFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -34,6 +36,25 @@ class EmergencyAllocation extends Model
     protected function casts(): array
     {
         return ['capacity' => 'integer', 'source_revision' => 'integer', 'response_deadline' => 'immutable_datetime', 'responses_closed_at' => 'immutable_datetime', 'calculated_at' => 'immutable_datetime', 'confirmed_at' => 'immutable_datetime', 'proposal' => 'array'];
+    }
+
+    /** @param Builder<self> $query */
+    #[Scope]
+    protected function acceptingResponses(Builder $query): void
+    {
+        $query->where('status', 'responses')
+            ->where(fn (Builder $deadline) => $deadline->whereNull('response_deadline')
+                ->orWhere('response_deadline', '>', now()));
+    }
+
+    public function responsesExpired(): bool
+    {
+        return $this->status === 'responses' && $this->response_deadline !== null && $this->response_deadline->lte(now());
+    }
+
+    public function acceptsResponses(): bool
+    {
+        return $this->status === 'responses' && ! $this->responsesExpired();
     }
 
     public function proposalHash(): ?string

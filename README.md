@@ -72,7 +72,11 @@ php artisan queue:failed
 php artisan queue:retry all
 ```
 
-Individual messages can be explicitly queued again in the delivery overview. Revoked or expired links also block pending delivery requests. Changes to a contact's email address or family assignment revoke the affected existing links. Sending requests again creates new personal links; old links remain valid until they expire or are explicitly revoked. Reminders are queued only for missing responses. Delivery requests for binding results are created exactly once per child/contact/allocation round.
+Before deploying the new worker, run the migration that adds nullable `skipped_at` and `skip_reason` columns to `email_deliveries`. Existing rows need no backfill.
+
+Before sending, the worker checks the personal link and the current response phase. Requests and reminders require an open phase. Reminders also require an outstanding response. Result messages remain eligible after closure. The delivery overview shows when and why a message was skipped. Skips do not count as SMTP attempts and are excluded from recovery, including `--retry`. A manual resend creates a separate delivery only if it is currently eligible, using the current deadline. The worker checks it again before sending.
+
+Revoked or expired links also block pending delivery requests. Changes to a contact's email address or family assignment revoke the affected existing links. Sending requests again creates new personal links; old links remain valid until they expire or are explicitly revoked. Reminders are queued only for missing responses. Delivery requests for binding results are created exactly once per child/contact/allocation round.
 
 ## Parent links and data protection
 
@@ -83,6 +87,8 @@ The outbox must be able to reconstruct the link for later delivery, so the recip
 In production, configure HTTPS, `APP_DEBUG=false`, secure session cookies (`SESSION_SECURE_COOKIE=true`), and encrypted sessions (`SESSION_ENCRYPT=true`). Web server and proxy access logs must not record personal `/r/…` URLs without protection. The database, backups, and mail/queue logs contain personal data and require restricted access. Do not copy real parent data into demo or test databases. Agree on retention and deletion policies with the daycare operator; historical allocations are not deleted automatically.
 
 ## Verification
+
+The separate CI job `queue-integration` runs `vendor/bin/pest tests/Integration` against a fresh PostgreSQL database named `careslot_queue_test`. To reproduce locally, export the connection settings for a disposable database, set `APP_ENV=testing`, `CACHE_STORE=database`, `QUEUE_CONNECTION=database` and `MAIL_MAILER=array`, and use a local test application key. The test runs migrations and starts real worker and recovery processes. It leaves the test data in that database. Use a new empty database for each run.
 
 ```sh
 php artisan test --compact tests/Feature/EmergencyAllocationTest.php

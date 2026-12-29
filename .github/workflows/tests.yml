@@ -46,6 +46,55 @@ jobs:
       - name: Run CI Checks
         run: composer ci:check
 
+  queue-integration:
+    if: github.event_name != 'schedule'
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: careslot_queue_test
+          POSTGRES_PASSWORD: local-test-only
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      APP_ENV: testing
+      DB_CONNECTION: pgsql
+      DB_HOST: 127.0.0.1
+      DB_DATABASE: careslot_queue_test
+      DB_USERNAME: postgres
+      DB_PASSWORD: local-test-only
+      CACHE_STORE: database
+      QUEUE_CONNECTION: database
+      MAIL_MAILER: array
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup PHP
+        uses: shivammathur/setup-php@c91f2a269170e088f7ac26baf75b2ed61772ce8a # v2
+        with:
+          php-version: '8.5'
+          extensions: pdo_pgsql
+          tools: composer:v2
+          coverage: none
+
+      - name: Verify cross-process queue locks
+        env:
+          DB_PORT: ${{ job.services.postgres.ports[5432] }}
+        run: |
+          cp .env.example .env
+          composer install --no-interaction --prefer-dist
+          php artisan key:generate --no-interaction
+          vendor/bin/pest tests/Integration
+
   security-audit:
     runs-on: ubuntu-latest
 
